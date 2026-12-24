@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default-deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'brennogomes2003@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPhone(phone) {
+      return phone is string && phone.size() >= 10 && phone.size() <= 20 && phone.matches('^[0-9()+\\-\\s]{10,20}$');
+    }
+
+    // 3. Entity validation blueprints (called on both create and update)
+    function isValidCustomer(data, userId) {
+      return data.keys().hasAll(['userId', 'nome', 'celular', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'nome', 'celular', 'email', 'cidade', 'estado', 'empresa', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.nome is string && data.nome.size() >= 2 && data.nome.size() <= 120 &&
+        isValidPhone(data.celular) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        (!('cidade' in data) || (data.cidade is string && data.cidade.size() <= 100)) &&
+        (!('estado' in data) || (data.estado is string && data.estado.size() <= 2)) &&
+        (!('empresa' in data) || (data.empresa is string && data.empresa.size() <= 120)) &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll(['orderId', 'userId', 'customerName', 'customerPhone', 'tipo', 'status', 'totalEstimado', 'items', 'createdAt']) &&
+        data.keys().hasOnly(['orderId', 'userId', 'customerName', 'customerPhone', 'customerEmail', 'tipo', 'status', 'totalEstimado', 'cidadeEstado', 'empresa', 'observacoes', 'adminNotes', 'items', 'createdAt', 'updatedAt']) &&
+        isValidId(data.orderId) &&
+        data.orderId == orderId &&
+        isValidId(data.userId) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
+        isValidPhone(data.customerPhone) &&
+        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 200)) &&
+        data.tipo in ['varejo', 'atacado'] &&
+        data.status in ['pendente', 'em_atendimento', 'confirmado', 'finalizado'] &&
+        (data.totalEstimado is number && data.totalEstimado >= 0 && data.totalEstimado <= 100000000) &&
+        (!('cidadeEstado' in data) || (data.cidadeEstado is string && data.cidadeEstado.size() <= 120)) &&
+        (!('empresa' in data) || (data.empresa is string && data.empresa.size() <= 120)) &&
+        (!('observacoes' in data) || (data.observacoes is string && data.observacoes.size() <= 600)) &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 600)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // 4. Admins collection (strictly locked to verified admins)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // 5. Customers collection (strict PII isolation: owner or admin only)
+    match /customers/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidCustomer(incoming(), userId) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(userId) &&
+        isVerified() &&
+        isValidCustomer(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'celular', 'cidade', 'estado', 'empresa', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 6. Orders collection (strict ownership and tiered admin workflow)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(orderId) &&
+        isVerified() &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pendente' &&
+        !('adminNotes' in incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(orderId) &&
+        isVerified() &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().orderId == existing().orderId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'pendente' &&
+            incoming().status == 'pendente' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['observacoes', 'cidadeEstado', 'empresa', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+  }
+}

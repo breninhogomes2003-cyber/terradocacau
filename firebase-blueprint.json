@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "AdminEntry": {
+      "title": "AdminEntry",
+      "description": "Trusted administrator membership marker keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Registered customer contact profile containing PII restricted to owner and admin.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nome": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "celular": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^[0-9()+\\-\\s]{10,20}$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "cidade": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "estado": {
+          "type": "string",
+          "maxLength": 2
+        },
+        "empresa": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "nome", "celular", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer product selection or wholesale quote request awaiting 48h WhatsApp contact.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^[0-9()+\\-\\s]{10,20}$"
+        },
+        "customerEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "tipo": {
+          "type": "string",
+          "enum": ["varejo", "atacado"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendente", "em_atendimento", "confirmado", "finalizado"]
+        },
+        "totalEstimado": {
+          "type": "number"
+        },
+        "cidadeEstado": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "empresa": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "observacoes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "items": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "userId",
+        "customerName",
+        "customerPhone",
+        "tipo",
+        "status",
+        "totalEstimado",
+        "items",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminEntry" },
+      "description": "Administrator membership records for RBAC checks."
+    },
+    "/customers/{userId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer profiles containing phone numbers (strictly isolated to owner and admin)."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer retail orders and wholesale quotes with selected cacao products."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Terra do Cacau",
+  "description": "Catálogo de varejo e atacado de cacau direto da origem com cadastro de clientes, retorno em até 48h pelo WhatsApp e painel administrativo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
